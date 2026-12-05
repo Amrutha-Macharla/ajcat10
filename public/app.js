@@ -333,6 +333,21 @@ function getOptimizedImageUrl(url) {
     return url;
 }
 
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function getProductDescription(p) {
+    if (!p) return '';
+    return String(p.description || p.notes || '').trim();
+}
+
 // ==========================================
 // NAVIGATION & VIEW SWITCHING WITH DEEP LINKING
 // ==========================================
@@ -640,7 +655,8 @@ function renderCategoryShowcase() {
 
     const filtered = catProducts.filter(p => {
         if (!searchVal) return true;
-        return p.code.toLowerCase().includes(searchVal) || (p.notes && p.notes.toLowerCase().includes(searchVal));
+        const desc = getProductDescription(p).toLowerCase();
+        return p.code.toLowerCase().includes(searchVal) || desc.includes(searchVal);
     });
 
     if (filtered.length === 0) {
@@ -666,6 +682,8 @@ function renderCategoryShowcase() {
                 } else if (p.carats) {
                     displayMetal = p.carats;
                 }
+
+                const desc = getProductDescription(p);
 
                 return `
                     <div class="product-card bg-white rounded-2xl overflow-hidden shadow-sm border border-slate-200 flex flex-col">
@@ -700,6 +718,8 @@ function renderCategoryShowcase() {
                                     <div class="text-lg font-black text-brand-600 font-mono tracking-wider">${p.price_code}</div>
                                 </div>
                             </div>
+
+                            ${desc ? `<p class="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">${escapeHtml(desc)}</p>` : ''}
 
                             <!-- WhatsApp Enquiry Button -->
                             <button onclick="sendWhatsAppEnquiry('${p.code}')" class="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-xl text-sm font-bold transition shadow-xs mt-1">
@@ -753,6 +773,17 @@ function openFullscreenProduct(prodCode) {
     document.getElementById('lightbox-img').src = img;
     document.getElementById('fs-product-category').textContent = p.category_name || (state.activeCategory ? state.activeCategory.name : 'Catalogue');
     document.getElementById('fs-product-title').textContent = p.code;
+    const descEl = document.getElementById('fs-product-description');
+    const desc = getProductDescription(p);
+    if (descEl) {
+        if (desc) {
+            descEl.textContent = desc;
+            descEl.classList.remove('hidden');
+        } else {
+            descEl.textContent = '';
+            descEl.classList.add('hidden');
+        }
+    }
     document.getElementById('fs-item-wt').textContent = p.item_wt ? `${p.item_wt}g` : '-';
     document.getElementById('fs-net-wt').textContent = p.net_wt ? `${p.net_wt}g` : '-';
     document.getElementById('fs-breakdown-code').textContent = p.breakdown_code || '';
@@ -788,6 +819,8 @@ function sendWhatsAppEnquiry(prodCode) {
     msg += `✨ *Metal / Carats:* ${p.metal_type} ${p.carats || ''}\n`;
     if (p.item_wt) msg += `⚖️ *Gross Weight:* ${p.item_wt}g\n`;
     if (p.net_wt) msg += `⚖️ *Net Weight:* ${p.net_wt}g\n`;
+    const desc = getProductDescription(p);
+    if (desc) msg += `📝 *Description:* ${desc}\n`;
     msg += `🔢 *Code:* ${p.price_code} ${p.breakdown_code ? `(${p.breakdown_code})` : ''}\n`;
     
     if (p.image_url) {
@@ -927,19 +960,21 @@ function renderAdminProductsTable() {
     const catFilter = document.getElementById('admin-category-filter')?.value || '';
 
     const filtered = state.products.filter(p => {
-        const matchSearch = !search || p.code.toLowerCase().includes(search) || (p.notes && p.notes.toLowerCase().includes(search));
+        const desc = getProductDescription(p).toLowerCase();
+        const matchSearch = !search || p.code.toLowerCase().includes(search) || desc.includes(search);
         const matchCat = !catFilter || p.category_id === catFilter;
         return matchSearch && matchCat;
     });
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="13" class="text-center py-10 text-sm text-slate-400 font-medium">No products found matching filters</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="14" class="text-center py-10 text-sm text-slate-400 font-medium">No products found matching filters</td></tr>`;
         return;
     }
 
     tbody.innerHTML = filtered.map(p => {
         const rawImg = p.image_url || '/uploads/aj0001.png';
         const img = getOptimizedImageUrl(rawImg);
+        const desc = getProductDescription(p);
         return `
             <tr>
                 <td>
@@ -947,6 +982,7 @@ function renderAdminProductsTable() {
                 </td>
                 <td class="font-black text-brand-600 font-mono text-base">${p.code}</td>
                 <td class="text-slate-700 text-sm font-semibold">${p.category_name}</td>
+                <td class="text-slate-600 text-xs max-w-[180px] truncate" title="${escapeHtml(desc)}">${desc ? escapeHtml(desc) : '-'}</td>
                 <td class="text-slate-800 font-semibold">${p.metal_type}</td>
                 <td class="text-slate-600 font-medium">${p.carats || '-'}</td>
                 <td class="text-slate-800 font-bold">${p.item_wt ? p.item_wt + 'g' : '-'}</td>
@@ -1017,6 +1053,8 @@ function openAddProductModal() {
     document.getElementById('prod-va').value = "";
     document.getElementById('prod-mc').value = "";
     document.getElementById('prod-manual-mrp').value = "";
+    const descInput = document.getElementById('prod-description');
+    if (descInput) descInput.value = "";
     
     // Photo blank by default
     document.getElementById('prod-image-url').value = "";
@@ -1047,6 +1085,8 @@ function openEditProductModal(prodId) {
     document.getElementById('prod-va').value = p.va_percent || '';
     document.getElementById('prod-mc').value = p.mc || '';
     document.getElementById('prod-manual-mrp').value = p.manual_mrp || '';
+    const descInput = document.getElementById('prod-description');
+    if (descInput) descInput.value = getProductDescription(p);
     document.getElementById('prod-image-url').value = p.image_url || '';
     const fileInp = document.getElementById('prod-file-input');
     if (fileInp) fileInp.value = "";
@@ -1339,6 +1379,7 @@ async function handleSaveProduct(e) {
         const va_percent = document.getElementById('prod-va').value;
         const mc = document.getElementById('prod-mc').value;
         const manual_mrp = document.getElementById('prod-manual-mrp').value;
+        const description = (document.getElementById('prod-description')?.value || '').trim();
 
         const catObj = state.categories.find(c => c.id === category_id);
         const category_name = catObj ? catObj.name : 'General';
@@ -1357,7 +1398,9 @@ async function handleSaveProduct(e) {
             mrp: pricing.mrp,
             price_code: pricing.priceCode,
             breakdown_code: pricing.breakdownCode,
-            image_url
+            image_url,
+            notes: description,
+            description
         };
 
         // Save to local server

@@ -282,7 +282,11 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                 sql += " ORDER BY created_at DESC"
                 
                 cursor.execute(sql, params)
-                products = [dict(row) for row in cursor.fetchall()]
+                products = []
+                for row in cursor.fetchall():
+                    item = dict(row)
+                    item['description'] = item.get('notes') or ''
+                    products.append(item)
                 conn.close()
                 return self.send_json({"success": True, "products": products})
 
@@ -292,7 +296,9 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                 prod = cursor.fetchone()
                 conn.close()
                 if prod:
-                    return self.send_json({"success": True, "product": dict(prod)})
+                    item = dict(prod)
+                    item['description'] = item.get('notes') or ''
+                    return self.send_json({"success": True, "product": item})
                 return self.send_json({"success": False, "error": "Product not found"}, 404)
 
             elif path == '/api/settings':
@@ -426,6 +432,7 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
 
             rates_map = get_current_rates_map(conn)
             mrp, price_code, breakdown_code = calculate_product_pricing(body, rates_map)
+            notes_val = str((body.get('notes') if body.get('notes') is not None else body.get('description')) or '')
 
             try:
                 cursor.execute("SELECT id FROM products WHERE id = ?", (prod_id,))
@@ -443,7 +450,7 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                         code, cat_id, cat_name, body.get('metal_type', 'Gold'), body.get('carats', '22k'),
                         float(body.get('item_wt') or 0), float(body.get('net_wt') or 0), float(body.get('stone_cost') or 0),
                         float(body.get('va_percent') or 0), float(body.get('mc') or 0), float(body.get('manual_mrp') or 0),
-                        mrp, price_code, breakdown_code, body.get('image_url', ''), body.get('notes', ''),
+                        mrp, price_code, breakdown_code, body.get('image_url', ''), notes_val,
                         prod_id
                     ))
                 else:
@@ -473,12 +480,12 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                         prod_id, code, cat_id, cat_name, body.get('metal_type', 'Gold'), body.get('carats', '22k'),
                         float(body.get('item_wt') or 0), float(body.get('net_wt') or 0), float(body.get('stone_cost') or 0),
                         float(body.get('va_percent') or 0), float(body.get('mc') or 0), float(body.get('manual_mrp') or 0),
-                        mrp, price_code, breakdown_code, body.get('image_url', ''), body.get('notes', '')
+                        mrp, price_code, breakdown_code, body.get('image_url', ''), notes_val
                     ))
 
                 conn.commit()
                 conn.close()
-                return self.send_json({"success": True, "id": prod_id, "code": code, "mrp": mrp, "price_code": price_code})
+                return self.send_json({"success": True, "id": prod_id, "code": code, "mrp": mrp, "price_code": price_code, "description": notes_val, "notes": notes_val})
             except sqlite3.IntegrityError as e:
                 conn.rollback()
                 conn.close()
