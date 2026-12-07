@@ -159,9 +159,11 @@ async function trySyncFromFirebase() {
 
         // PRODUCTS: Strictly and completely from Firebase
         if (fbProds && typeof fbProds === 'object') {
-            state.products = Array.isArray(fbProds)
-                ? fbProds.filter(Boolean)
-                : Object.entries(fbProds).map(([key, val]) => ({ ...val, id: val.id || key }));
+            state.products = sortProductsByCodeAsc(
+                Array.isArray(fbProds)
+                    ? fbProds.filter(Boolean)
+                    : Object.entries(fbProds).map(([key, val]) => ({ ...val, id: val.id || key }))
+            );
         } else {
             state.products = [];
         }
@@ -220,7 +222,7 @@ async function trySyncFromFirebase() {
 
 function recalculateAllProductsInState() {
     if (!state.products || state.products.length === 0) return;
-    state.products = state.products.map(p => {
+    state.products = sortProductsByCodeAsc(state.products.map(p => {
         const pricing = calculatePricing({
             metalType: p.metal_type,
             carats: p.carats,
@@ -237,7 +239,7 @@ function recalculateAllProductsInState() {
             price_code: pricing.priceCode,
             breakdown_code: pricing.breakdownCode
         };
-    });
+    }));
 }
 
 async function pushAllDataToFirebase() {
@@ -346,6 +348,17 @@ function escapeHtml(str) {
 function getProductDescription(p) {
     if (!p) return '';
     return String(p.description || p.notes || '').trim();
+}
+
+function compareProductCodesAsc(a, b) {
+    const codeA = String(a?.code || '').trim();
+    const codeB = String(b?.code || '').trim();
+    return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function sortProductsByCodeAsc(list) {
+    if (!Array.isArray(list)) return [];
+    return [...list].sort(compareProductCodesAsc);
 }
 
 // ==========================================
@@ -653,11 +666,11 @@ function renderCategoryShowcase() {
     const emptyState = document.getElementById('cat-empty-state');
     const searchVal = (document.getElementById('cat-search-input')?.value || '').trim().toLowerCase();
 
-    const filtered = catProducts.filter(p => {
+    const filtered = sortProductsByCodeAsc(catProducts.filter(p => {
         if (!searchVal) return true;
         const desc = getProductDescription(p).toLowerCase();
         return p.code.toLowerCase().includes(searchVal) || desc.includes(searchVal);
-    });
+    }));
 
     if (filtered.length === 0) {
         container.innerHTML = '';
@@ -959,12 +972,12 @@ function renderAdminProductsTable() {
     const search = (document.getElementById('admin-product-search')?.value || '').trim().toLowerCase();
     const catFilter = document.getElementById('admin-category-filter')?.value || '';
 
-    const filtered = state.products.filter(p => {
+    const filtered = sortProductsByCodeAsc(state.products.filter(p => {
         const desc = getProductDescription(p).toLowerCase();
         const matchSearch = !search || p.code.toLowerCase().includes(search) || desc.includes(search);
         const matchCat = !catFilter || p.category_id === catFilter;
         return matchSearch && matchCat;
-    });
+    }));
 
     if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="14" class="text-center py-10 text-sm text-slate-400 font-medium">No products found matching filters</td></tr>`;
@@ -1416,13 +1429,14 @@ async function handleSaveProduct(e) {
             }
         } catch (err) {}
 
-        // Update state directly
+        // Update state directly (kept in ascending order of product code)
         const existingIdx = state.products.findIndex(p => p.id === prodId);
         if (existingIdx >= 0) {
             state.products[existingIdx] = payload;
         } else {
-            state.products.unshift(payload);
+            state.products.push(payload);
         }
+        state.products = sortProductsByCodeAsc(state.products);
 
         // Save to Firebase RTDB
         if (state.firebaseUrl) {

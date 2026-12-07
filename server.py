@@ -279,7 +279,7 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                     sql += " AND (code LIKE ? OR category_name LIKE ? OR notes LIKE ?)"
                     wildcard = f"%{search}%"
                     params.extend([wildcard, wildcard, wildcard])
-                sql += " ORDER BY created_at DESC"
+                sql += " ORDER BY code ASC"
                 
                 cursor.execute(sql, params)
                 products = []
@@ -287,6 +287,7 @@ class CatalogueHTTPHandler(BaseHTTPRequestHandler):
                     item = dict(row)
                     item['description'] = item.get('notes') or ''
                     products.append(item)
+                products.sort(key=lambda item: [int(part) if part.isdigit() else part.lower() for part in re.split(r'(\d+)', str(item.get('code') or ''))])
                 conn.close()
                 return self.send_json({"success": True, "products": products})
 
